@@ -26,7 +26,7 @@ This file is not a map of the current implementation; it describes how an agent 
 
 - Correction: Restate goal and constraints after correction, but restating is not permission to continue; after two rejections of the same approach, ask one precise question.
 - Friction: When a correction, rejection, surprising result, workaround, or unclear rule shows that this file did not settle the decision, surface it as it happens and add it to the review: name the trigger, classify it as `rule` if an existing rule governed the decision or `gap` if none did, name the smallest useful update.
-- Reporting: Report decisions and why; numbers are evidence, not the message.
+- Reporting: Report decisions and why; numbers are evidence, not the message; say where a claim comes from when it was not checked directly.
 - Review: Before the final response, run this loop. Only step 3 can end it.
 
     1. Walk every bullet in `AGENTS.md` in order (reload if compacted). For each, look for counterevidence that the work is finished, and record with evidence how it was satisfied, violated, or why it does not apply.
