@@ -2,6 +2,7 @@ from urllib.request import urlopen
 
 import pandas as pd
 
+from hedging import columns as col
 from hedging import paths
 
 FRED_SERIES = pd.DataFrame(
@@ -16,14 +17,37 @@ FRED_SERIES = pd.DataFrame(
         ],
         "Exchange rate": [None, "DEXUSEU", "DEXJPUS", "DEXUSUK", "DEXCAUS", "DEXSZUS"],
     },
-    index=["USD", "EUR", "JPY", "GBP", "CAD", "CHF"],
+    index=col.CURRENCIES,
 )
+USD_PER_UNIT = {"DEXUSEU", "DEXUSUK"}
+
+MSCI_FILE = "MSCI_gross_stock_returns_USD.csv"
+MSCI_COLUMNS = dict(zip(
+    [
+        "USA Standard (Large+Mid Cap)", "EMU Standard (Large+Mid Cap)",
+        "JAPAN Standard (Large+Mid Cap)", "UNITED KINGDOM Standard (Large+Mid Cap)",
+        "CANADA Standard (Large+Mid Cap)", "SWITZERLAND Standard (Large+Mid Cap)",
+    ],
+    col.MARKETS,
+))
+
+
+def fred_url(series_id: str) -> str:
+    return f"https://fred.stlouisfed.org/series/{series_id}"
 
 
 def fetch_fred() -> None:
     """Download every FRED series into the raw data directory."""
     for series_id in FRED_SERIES.stack().dropna():
         url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
-        # Saved byte for byte, so the git diff of a refresh shows exactly which
-        # rows FRED added or revised, and git history records each vintage.
         (paths.RAW_DATA_DIR / f"{series_id}.csv").write_bytes(urlopen(url).read())
+
+
+def read_fred(series_id: str) -> pd.Series:
+    path = paths.RAW_DATA_DIR / f"{series_id}.csv"
+    return pd.read_csv(path, index_col=0, parse_dates=True).squeeze("columns")
+
+
+def read_msci() -> pd.DataFrame:
+    path = paths.RAW_DATA_DIR / MSCI_FILE
+    return pd.read_csv(path, index_col=0, parse_dates=True).rename(columns=MSCI_COLUMNS)

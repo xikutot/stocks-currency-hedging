@@ -1,0 +1,3 @@
+CURRENCIES = ["USD", "EUR", "JPY", "GBP", "CAD", "CHF"]
+MARKETS = ["US", "EMU", "JP", "UK", "CA", "CH"]
+DENOMINATION = dict(zip(MARKETS, CURRENCIES))

@@ -1,5 +1,3 @@
-"""Save and display the tables and figures that notebook prose refers to."""
-
 from __future__ import annotations
 
 import io
@@ -10,9 +8,15 @@ from urllib.parse import quote
 import pandas as pd
 from IPython.display import display
 from matplotlib.figure import Figure
+from pandas.io.formats.style import Styler
 from PIL import Image
 
 from hedging import paths
+
+_GROUP_RULE = [{
+    "selector": "tbody tr:has(th[rowspan]):not(:first-child) > *",
+    "props": "border-top: 5px solid #888;",
+}]
 
 
 def _artifact_path(name: str, directory: Path) -> Path:
@@ -74,8 +78,10 @@ def table(
     *,
     save: str | None = None,
     index: bool | None = None,
+    style: Callable[[pd.DataFrame], Styler] | None = None,
 ) -> None:
-    """Display ``data``, or save it as ``save`` and display the reloaded CSV."""
+    """Display ``data``, or save it as ``save`` and display the reloaded CSV,
+    through ``style`` if one is given, with a rule between groups of a multi-level index."""
     if save is None:
         shown = data
     else:
@@ -84,10 +90,29 @@ def table(
         buffer = io.StringIO()
         data.to_csv(buffer, index=keep_index)
         _write_if_changed(path, buffer.getvalue().encode("utf-8"), _same_bytes)
-        shown = pd.read_csv(path, index_col=0 if keep_index else None)
+        shown = pd.read_csv(path, index_col=list(range(data.index.nlevels)) if keep_index else None)
 
     with pd.option_context("display.max_colwidth", None):
-        display(shown)
+        display(shown if style is None else style(shown).set_table_styles(_GROUP_RULE, overwrite=False))
+
+
+def diverging(data: pd.DataFrame) -> Styler:
+    """Colour the numbers from red (negative) through white (zero) to blue (positive),
+    on a scale symmetric around zero."""
+    numbers = data.select_dtypes("number")
+    limit = numbers.abs().max().max()
+    return data.style.background_gradient(
+        cmap="RdBu", vmin=-limit, vmax=limit, subset=list(numbers.columns)
+    ).format(precision=2)
+
+
+def linked(url: Callable[[str], str]) -> Callable[[pd.DataFrame], Styler]:
+    """Style that shows each cell as a link to ``url(cell)``; empty cells stay empty."""
+
+    def style(data: pd.DataFrame) -> Styler:
+        return data.style.format(lambda value: f'<a href="{url(value)}">{value}</a>', na_rep="")
+
+    return style
 
 
 def _markdown_link(path: Path) -> str:
