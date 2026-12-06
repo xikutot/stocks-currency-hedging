@@ -6,6 +6,10 @@ from matplotlib.ticker import LogFormatterSciNotation, LogLocator, NullFormatter
 from matplotlib.transforms import Bbox, ScaledTranslation
 
 from hedging import columns as col
+from hedging import exposure as expo
+
+# The colours of the sets of series compared in a figure, in the order they are given.
+_SET_COLOURS = ["tab:orange", "tab:green", "tab:purple", "tab:brown"]
 
 
 def hedged_vs_unhedged(
@@ -18,7 +22,7 @@ def hedged_vs_unhedged(
     hedged = unhedged + hedge
     growth = {"Unhedged": (1 + unhedged).cumprod(), "Hedged": (1 + hedged).cumprod()}
     growth["Hedged / unhedged"] = growth["Hedged"] / growth["Unhedged"]
-    removed = (1 - hedged.var() / unhedged.var()).unstack()
+    removed = expo.variance_removed(unhedged, hedge).unstack()
     columns = list(unhedged.columns.unique(1))
 
     fig, axes = plt.subplots(
@@ -68,7 +72,7 @@ def frontier(frontier: pd.DataFrame, summary: pd.DataFrame, others: dict[str, pd
     ax.plot(points[col.VOLATILITY], points[col.R2], marker="o", color="tab:blue", label="Lowest largest R²")
     sets = {"Constructed series": (marked, "tab:red"), **{
         label: (table, colour)
-        for (label, table), colour in zip(others.items(), ["tab:orange", "tab:green", "tab:purple", "tab:brown"])
+        for (label, table), colour in zip(others.items(), _SET_COLOURS)
     }}
     for label, (table, colour) in sets.items():
         ax.plot(table[col.VOLATILITY], table[col.R2], linestyle="none", marker="o", markersize=7, color=colour,
@@ -107,5 +111,27 @@ def frontier(frontier: pd.DataFrame, summary: pd.DataFrame, others: dict[str, pd
     ]
     adjust_text(labels, target_x=list(labelled[col.VOLATILITY]), target_y=list(labelled[col.R2]), objects=markers,
                 avoid_self=False, iter_lim=100, ax=ax, arrowprops=dict(arrowstyle="-", color="grey", lw=0.5))
+    plt.close(fig)
+    return fig
+
+
+def denomination_against_risk_minimising(comparison: pd.DataFrame, title: str) -> Figure:
+    """Share of variance removed by the risk-minimising hedge against that removed by the denomination
+    hedge, one point per (set, holding, investor) row of ``comparison``, one colour per set, hollow
+    where the holding is quoted in the investor's currency (the denomination hedge holds nothing),
+    with the diagonal where both remove the same."""
+    fig, ax = plt.subplots(figsize=(8, 8), layout="constrained")
+    fig.suptitle(title, fontsize=20)
+    for (label, table), colour in zip(comparison.groupby(level=0, sort=False), _SET_COLOURS):
+        home = pd.Series([col.DENOMINATION[holding] == investor for _, holding, investor in table.index], table.index)
+        x, y = table[col.DENOMINATION_HEDGE], table[col.RISK_MINIMISING_HEDGE]
+        ax.scatter(x[~home], y[~home], s=25, color=colour, label=label)
+        ax.scatter(x[home], y[home], s=25, facecolors="none", edgecolors=colour)
+    ax.scatter([], [], s=25, facecolors="none", edgecolors="grey", label="Quoted in the investor's currency")
+    ax.axline((0, 0), (1, 1), color="grey", linewidth=1, zorder=0, label="Both remove the same")
+    ax.axvline(0, color="grey", linewidth=0.5, linestyle=":", zorder=0)
+    ax.set_xlabel(f"share of variance removed by the {col.DENOMINATION_HEDGE}")
+    ax.set_ylabel(f"share of variance removed by the {col.RISK_MINIMISING_HEDGE}")
+    ax.legend(loc="lower right")
     plt.close(fig)
     return fig
