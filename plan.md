@@ -102,10 +102,16 @@ Principles for every step:
 - Reading: bonds slightly below the diagonal; shifted stocks below (cost of estimating); stocks above although bearing that cost; the fitted denomination hedge closes only part of the gap; commodities below. Decided from past data only, the quoting currency is right for bonds but not for stock indices.
 - Cut (purpose test): denomination at 50% (sizing, not currency choice), equal-weight portfolio (a different question, averages away per-index differences), the shared-pattern variant, max-Sharpe and Sharpe reporting (zero expected forward return is posited, so min-variance is max-Sharpe).
 
-### 8. Conclusion and caveats
+### 8. Conclusion — done (text); cleanup follows
 
-- Caveats that concern the whole study: no costs or fees; monthly rebalancing; one sample period. The others sit where the assumption is made (steps 3 and 5).
-- Delete `handover/`.
+- No new tables or figures: tell them what you will tell them (opening), tell them (chapters), tell them what you told them (conclusion).
+- Opening: title 'Does the quoting currency decide how to hedge a stock index?'; the framing from the handover (the quoting currency is bookkeeping, a hedge is a real position that helps only if the holding moves with the currency sold), the approach with its controls, and the answer.
+- '## Conclusion': the answer and why, each point referring to its chapter: the method finds the quoting currency where it is right (bonds; shifted returns show fitting gain and estimating cost); stock indices depend on currencies but not on their quoting currency (far above the frontier's floor at their volatility and above every commodity, yet the denomination hedge removes much less than the risk-minimising hedge, also from past data only); the exposure belongs to the index (Table 3; the quoting currency with estimated size removes only part); what it means for an investor. Claims checked before writing: bonds out of sample, the denomination hedge does slightly better in 83% (median -0.03), so 'nearly the same ... slightly better'; commodities, the denomination hedge at least as good in 67% ('most'); stocks' lowest largest R² 0.41 above every commodity's (highest 0.28).
+- '### Caveats': study-wide only (costs, monthly rebalancing, one period and six markets and currencies, variance with zero expected forward returns posited, medians); data caveats stay where the data are introduced.
+- '### Further research': the own-currency buyback (+1 over the investor-independent exposure); whether part of it is worth holding for a portfolio is not tested.
+- Summary column renamed 'adds variance' -> 'denomination adds variance' (it is the share of holdings and investors for which the denomination hedge adds variance).
+- README: question, framing, controls and answer before Setup, pointing to the notebook.
+- Next: cleanup of code and text, and deleting `handover/` (absorbed: its framing is in the opening; HAC intervals, ranks, the CHF-first view, 50% hedges and realistic weights were replaced by the controls or cut).
 
 ## Later
 

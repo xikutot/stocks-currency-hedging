@@ -1,5 +1,7 @@
 # stocks-currency-hedging
 
+Does the quoting currency of a stock index tell you how to hedge it? The currency an asset is quoted in is bookkeeping, but a hedge is a real position, which only reduces risk if the holding moves with the currency it sells. The notebook [`notebooks/hedging.ipynb`](notebooks/hedging.ipynb) measures this from raw data for six stock indices and investors in six currencies, with government bonds, time-shifted stock returns and commodities as controls. Its answer: the quoting currency is the right hedge for government bonds, but not for stock indices.
+
 ## Setup
 
 Install [uv](https://docs.astral.sh/uv/), then:
