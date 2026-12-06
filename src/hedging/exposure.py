@@ -36,10 +36,10 @@ def denomination_hedges() -> pd.DataFrame:
     unit of the holding; nothing where the two coincide. Column R² is empty, because the hedge is
     set by rule, not fitted to returns."""
     rows = {}
-    for market, quoting in col.DENOMINATION.items():
+    for market in col.MARKETS:
         for investor in col.CURRENCIES:
             legs = pd.Series(0.0, index=col.CURRENCIES)
-            legs[quoting] -= 1.0
+            legs[col.DENOMINATION[market]] -= 1.0
             legs[investor] += 1.0
             legs[col.R2] = np.nan
             rows[(market, investor)] = legs
