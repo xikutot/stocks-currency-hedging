@@ -7,12 +7,12 @@ from hedging import columns as col
 
 
 def local_returns(sources: pd.DataFrame, asset: str) -> pd.DataFrame:
-    """Monthly return of each market's ``asset`` index (col.STOCKS or col.BONDS) in the market's
-    own currency."""
+    """Monthly return of each market in ``asset`` (col.STOCKS, col.BONDS or col.COMMODITIES) in its
+    quoting currency."""
     growth = _growth(sources)
     return pd.DataFrame({
-        market: growth[asset][market] * growth[col.FX][currency] - 1
-        for market, currency in col.DENOMINATION.items()
+        market: growth[asset][market] * growth[col.FX][col.DENOMINATION[market]] - 1
+        for market in sources[asset].columns
     })
 
 
@@ -20,7 +20,7 @@ def unhedged_returns(local: pd.DataFrame, sources: pd.DataFrame) -> pd.DataFrame
     """Each market's ``local`` return counted in each investor currency, converted at the
     same month's exchange rates."""
     fx = _growth(sources)[col.FX]
-    quoting = fx[list(col.DENOMINATION.values())].set_axis(col.MARKETS, axis=1)
+    quoting = fx[[col.DENOMINATION[market] for market in local.columns]].set_axis(local.columns, axis=1)
     return pd.concat(
         {investor: (1 + local).mul(fx[investor], axis=0).div(quoting) - 1 for investor in col.CURRENCIES},
         axis=1,

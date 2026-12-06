@@ -95,6 +95,19 @@ def summary(solutions: dict[str, Solution], sources: pd.DataFrame, forwards: pd.
     return table[[*col.CURRENCIES, col.LARGEST, col.LARGEST_BOUND]]
 
 
+def largest(unhedged: pd.DataFrame, sources: pd.DataFrame, forwards: pd.DataFrame) -> pd.DataFrame:
+    """Largest R^2 and largest annualised volatility over investor currencies of each holding in
+    ``unhedged`` (monthly returns, investor as first column level), measured like the constructed
+    series: from the returns counted in USD, with their log returns shifted to sum to zero (step 1);
+    one row per holding."""
+    forms = _setup(sources, forwards)
+    rows = {}
+    for name, returns in unhedged["USD"].items():
+        r2, volatility = _measure(forms, np.log1p(returns.to_numpy()))
+        rows[name] = {col.R2: max(r2.values()), col.VOLATILITY: max(volatility.values())}
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
 def counted(solutions: dict[str, Solution], sources: pd.DataFrame) -> pd.DataFrame:
     """Monthly returns of each solution's series, counted in each investor currency."""
     conversion = np.log(_growth(sources))

@@ -25,6 +25,23 @@ FRED_SERIES = pd.DataFrame(
 )
 USD_PER_UNIT = {"DEXUSEU", "DEXUSUK"}
 
+FRED_ID = "FRED series"
+CONTENTS = "contents"
+COMMODITY_SERIES = pd.DataFrame(
+    {
+        FRED_ID: ["DCOILBRENTEU", "DHHNGSP", "PNGASEUUSDM", "PCOPPUSDM", "PWHEAMTUSDM", "PCOFFOTMUSDM"],
+        CONTENTS: [
+            "Brent crude oil spot price, Europe, USD per barrel, daily (EIA)",
+            "Henry Hub natural gas spot price, USA, USD per million Btu, daily (EIA)",
+            "Benchmark price of natural gas in the EU, USD per million Btu, monthly average (IMF)",
+            "Benchmark price of copper, USD per metric ton, monthly average (IMF)",
+            "Benchmark price of wheat, USD per metric ton, monthly average (IMF)",
+            "Benchmark price of Other Mild Arabica coffee, US cents per pound, monthly average (IMF)",
+        ],
+    },
+    index=col.COMMODITY_MARKETS,
+)
+
 MSCI_FILE = "MSCI_gross_stock_returns_USD.csv"
 MSCI_COLUMNS = dict(zip(
     [
@@ -42,7 +59,7 @@ def fred_url(series_id: str) -> str:
 
 def fetch_fred() -> None:
     """Download every FRED series into the raw data directory."""
-    for series_id in FRED_SERIES.stack().dropna():
+    for series_id in [*FRED_SERIES.stack().dropna(), *COMMODITY_SERIES[FRED_ID]]:
         url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
         (paths.RAW_DATA_DIR / f"{series_id}.csv").write_bytes(urlopen(url).read())
 

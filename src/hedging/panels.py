@@ -5,8 +5,8 @@ from hedging import sources as src
 
 
 def processed_sources() -> pd.DataFrame:
-    """Stock and 10-year government bond levels in USD, cash indices and exchange rates in
-    currency per USD, on the MSCI month-end dates where every series has a value."""
+    """Stock, 10-year government bond and commodity levels in USD, cash indices and exchange rates
+    in currency per USD, on the MSCI month-end dates where every series has a value."""
     stocks = src.read_msci()
     month_ends = stocks.index
     cash = pd.DataFrame({
@@ -22,12 +22,21 @@ def processed_sources() -> pd.DataFrame:
         for currency, series_id in src.FRED_SERIES[src.BOND_YIELD].items()
     }
     bonds = pd.DataFrame({
-        market: _bond_index(yields[currency]) / fx[currency]
-        for market, currency in col.DENOMINATION.items()
+        market: _bond_index(yields[col.DENOMINATION[market]]) / fx[col.DENOMINATION[market]]
+        for market in col.MARKETS
+    })
+    # Daily prices are read at the month-end; monthly averages dated the 1st are interpolated to it
+    # like the yields.
+    commodities = pd.DataFrame({
+        name: _interpolate_daily(src.read_fred(series_id)).reindex(month_ends)
+        for name, series_id in src.COMMODITY_SERIES[src.FRED_ID].items()
     })
 
     levels = pd.concat(
-        {col.STOCKS: stocks, col.BONDS: bonds, col.CASH: cash.reindex(month_ends), col.FX: fx},
+        {
+            col.STOCKS: stocks, col.BONDS: bonds, col.COMMODITIES: commodities,
+            col.CASH: cash.reindex(month_ends), col.FX: fx,
+        },
         axis=1,
     ).dropna()
     levels[col.CASH] = levels[col.CASH] / levels[col.CASH].iloc[0]

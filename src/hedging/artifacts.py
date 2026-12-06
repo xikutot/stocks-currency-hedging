@@ -142,11 +142,12 @@ def decimals(places: int) -> Callable[[pd.DataFrame], Styler]:
     return style
 
 
-def linked(url: Callable[[str], str]) -> Callable[[pd.DataFrame], Styler]:
-    """Style that shows each cell as a link to ``url(cell)``; empty cells stay empty."""
+def linked(url: Callable[[str], str], columns: list[str] | None = None) -> Callable[[pd.DataFrame], Styler]:
+    """Style that shows each cell of ``columns`` (all if None) as a link to ``url(cell)``; empty cells
+    stay empty."""
 
     def style(data: pd.DataFrame) -> Styler:
-        return data.style.format(lambda value: f'<a href="{url(value)}">{value}</a>', na_rep="")
+        return data.style.format(lambda value: f'<a href="{url(value)}">{value}</a>', na_rep="", subset=columns)
 
     return style
 

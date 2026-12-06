@@ -1,9 +1,12 @@
 CURRENCIES = ["USD", "EUR", "JPY", "GBP", "CAD", "CHF"]
 MARKETS = ["US", "EMU", "JP", "UK", "CA", "CH"]
-DENOMINATION = dict(zip(MARKETS, CURRENCIES))
+COMMODITY_MARKETS = ["Brent crude", "US gas", "EU gas", "Copper", "Wheat", "Coffee"]
+# Commodity prices are quoted in USD at their sources.
+DENOMINATION = {**dict(zip(MARKETS, CURRENCIES)), **dict.fromkeys(COMMODITY_MARKETS, "USD")}
 
 STOCKS = "stocks"
 BONDS = "bonds"
+COMMODITIES = "commodities"
 CASH = "cash"
 FX = "fx"
 
