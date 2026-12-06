@@ -5,17 +5,21 @@ import pandas as pd
 from hedging import columns as col
 from hedging import paths
 
+INTEREST_RATE = "3M interbank rate"
+BOND_YIELD = "10y government bond yield"
+EXCHANGE_RATE = "Exchange rate"
+
 FRED_SERIES = pd.DataFrame(
     {
-        "3M interbank rate": [
+        INTEREST_RATE: [
             "IR3TIB01USM156N", "IR3TIB01EZM156N", "IR3TIB01JPM156N",
             "IR3TIB01GBM156N", "IR3TIB01CAM156N", "IR3TIB01CHM156N",
         ],
-        "10y government bond yield": [
+        BOND_YIELD: [
             "IRLTLT01USM156N", "IRLTLT01EZM156N", "IRLTLT01JPM156N",
             "IRLTLT01GBM156N", "IRLTLT01CAM156N", "IRLTLT01CHM156N",
         ],
-        "Exchange rate": [None, "DEXUSEU", "DEXJPUS", "DEXUSUK", "DEXCAUS", "DEXSZUS"],
+        EXCHANGE_RATE: [None, "DEXUSEU", "DEXJPUS", "DEXUSUK", "DEXCAUS", "DEXSZUS"],
     },
     index=col.CURRENCIES,
 )
