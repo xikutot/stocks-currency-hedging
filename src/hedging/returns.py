@@ -9,29 +9,31 @@ from hedging import columns as col
 def local_returns(sources: pd.DataFrame, asset: str) -> pd.DataFrame:
     """Monthly return of each market in ``asset`` (col.STOCKS, col.BONDS or col.COMMODITIES) in its
     quoting currency."""
-    growth = _growth(sources)
+    growth = monthly_growth(sources)
     return pd.DataFrame({
         market: growth[asset][market] * growth[col.FX][col.DENOMINATION[market]] - 1
         for market in sources[asset].columns
     })
 
 
-def unhedged_returns(local: pd.DataFrame, sources: pd.DataFrame) -> pd.DataFrame:
-    """Each market's ``local`` return counted in each investor currency, converted at the
-    same month's exchange rates."""
-    fx = _growth(sources)[col.FX]
-    quoting = fx[[col.DENOMINATION[market] for market in local.columns]].set_axis(local.columns, axis=1)
+def unhedged_returns(local: pd.DataFrame, sources: pd.DataFrame, quoting: str | None = None) -> pd.DataFrame:
+    """Each holding's ``local`` return counted in each investor currency, converted at the same
+    month's exchange rates. ``local`` is in each market's quoting currency, or in ``quoting`` for
+    every holding when it is given."""
+    fx = monthly_growth(sources)[col.FX]
+    currencies = [quoting or col.DENOMINATION[market] for market in local.columns]
+    quoted = fx[currencies].set_axis(local.columns, axis=1)
     return pd.concat(
-        {investor: (1 + local).mul(fx[investor], axis=0).div(quoting) - 1 for investor in col.CURRENCIES},
+        {investor: (1 + local).mul(fx[investor], axis=0).div(quoted) - 1 for investor in col.CURRENCIES},
         axis=1,
-        names=["investor", "market"],
+        names=["investor", col.HOLDING],
     )
 
 
 def forward_returns(sources: pd.DataFrame) -> pd.DataFrame:
     """Monthly P&L per unit of notional of a one-month forward, long the investor
     currency and short another, priced by covered interest parity."""
-    growth = _growth(sources)
+    growth = monthly_growth(sources)
     cash, fx = growth[col.CASH], growth[col.FX]
     return pd.concat(
         {
@@ -70,5 +72,6 @@ def circularly_shifted(returns: pd.DataFrame, months: int) -> pd.DataFrame:
     return pd.DataFrame(np.roll(returns.to_numpy(), months, axis=0), index=returns.index, columns=returns.columns)
 
 
-def _growth(sources: pd.DataFrame) -> pd.DataFrame:
+def monthly_growth(sources: pd.DataFrame) -> pd.DataFrame:
+    """Each column of ``sources`` divided by its value a month earlier, from the second month on."""
     return (sources / sources.shift(1)).iloc[1:]

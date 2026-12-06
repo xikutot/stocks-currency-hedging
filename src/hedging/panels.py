@@ -9,17 +9,18 @@ def processed_sources() -> pd.DataFrame:
     in currency per USD, on the MSCI month-end dates where every series has a value."""
     stocks = src.read_msci()
     month_ends = stocks.index
+    ids = src.FRED_SOURCES[src.FRED_ID]
     cash = pd.DataFrame({
         currency: _cash_index(src.read_fred(series_id))
-        for currency, series_id in src.FRED_SERIES[src.INTEREST_RATE].items()
+        for currency, series_id in ids[src.INTEREST_RATE].items()
     })
     fx = pd.DataFrame({
         currency: _interpolate_daily(_per_usd(series_id))
-        for currency, series_id in src.FRED_SERIES[src.EXCHANGE_RATE].dropna().items()
+        for currency, series_id in ids[src.EXCHANGE_RATE].items()
     }).reindex(columns=col.CURRENCIES, fill_value=1.0).reindex(month_ends)
     yields = {
         currency: _interpolate_daily(src.read_fred(series_id)).reindex(month_ends)
-        for currency, series_id in src.FRED_SERIES[src.BOND_YIELD].items()
+        for currency, series_id in ids[src.BOND_YIELD].items()
     }
     bonds = pd.DataFrame({
         market: _bond_index(yields[col.DENOMINATION[market]]) / fx[col.DENOMINATION[market]]
@@ -29,7 +30,7 @@ def processed_sources() -> pd.DataFrame:
     # like the yields.
     commodities = pd.DataFrame({
         name: _interpolate_daily(src.read_fred(series_id)).reindex(month_ends)
-        for name, series_id in src.COMMODITY_SERIES[src.FRED_ID].items()
+        for name, series_id in ids[src.COMMODITY].items()
     })
 
     levels = pd.concat(
@@ -41,6 +42,11 @@ def processed_sources() -> pd.DataFrame:
     ).dropna()
     levels[col.CASH] = levels[col.CASH] / levels[col.CASH].iloc[0]
     return levels
+
+
+def sample_period(sources: pd.DataFrame) -> str:
+    """The first and last month-end of ``sources`` and how many month-ends it holds."""
+    return f"{sources.index[0]:%Y-%m-%d} to {sources.index[-1]:%Y-%m-%d}, {len(sources)} month-ends"
 
 
 def _interpolate_daily(series: pd.Series) -> pd.Series:

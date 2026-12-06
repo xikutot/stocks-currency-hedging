@@ -1,13 +1,13 @@
 """Series least explained by currencies.
 
-Implements the problems in notebooks/texts/least_explained_problem.md and the certificates in
-notebooks/texts/least_explained_proof.md; "step n" refers to that proof. Every public function solves
-one of those problems or reports what the proof establishes about it. A change here must keep to
-both texts.
+Implements the problems and the certificates in notebooks/texts/least_explained.md; "step n" refers
+to its proof. Every public function solves one of those problems or reports what the proof
+establishes about it. A change here must keep to that text.
 """
 
 import math
 from dataclasses import dataclass
+from typing import cast
 
 import cvxpy as cp
 import numpy as np
@@ -16,6 +16,10 @@ from scipy.linalg import null_space
 from scipy.optimize import minimize, nnls
 
 from hedging import columns as col
+from hedging import returns as ret
+
+# The constructed series are counted in USD (see the problem statement).
+_BASE = "USD"
 
 
 @dataclass(frozen=True)
@@ -65,10 +69,10 @@ def frontier(
     caps spaced evenly on a log scale strictly between the largest volatilities of ``lowest`` and
     ``highest``, one row per cap."""
     forms = _setup(sources, forwards)
-    start = _convex(forms, forwards.index, zero_r2=False, name="start").to_numpy()
+    start = lowest.series.to_numpy()
     ends = [max(_measure(forms, end.series.to_numpy())[1].values()) for end in (lowest, highest)]
     rows = {}
-    for cap in np.geomspace(*ends, points + 2)[1:-1]:
+    for cap in np.geomspace(ends[0], ends[1], points + 2)[1:-1]:
         y = _capped(forms, cap, start)
         r2, volatility = _measure(forms, y)
         rows[cap] = {
@@ -95,14 +99,14 @@ def summary(solutions: dict[str, Solution], sources: pd.DataFrame, forwards: pd.
     return table[[*col.CURRENCIES, col.LARGEST, col.LARGEST_BOUND]]
 
 
-def largest(unhedged: pd.DataFrame, sources: pd.DataFrame, forwards: pd.DataFrame) -> pd.DataFrame:
+def largest_measures(unhedged: pd.DataFrame, sources: pd.DataFrame, forwards: pd.DataFrame) -> pd.DataFrame:
     """Largest R^2 and largest annualised volatility over investor currencies of each holding in
     ``unhedged`` (monthly returns, investor as first column level), measured like the constructed
     series: from the returns counted in USD, with their log returns shifted to sum to zero (step 1);
     one row per holding."""
     forms = _setup(sources, forwards)
     rows = {}
-    for name, returns in unhedged["USD"].items():
+    for name, returns in unhedged[_BASE].items():
         r2, volatility = _measure(forms, np.log1p(returns.to_numpy()))
         rows[name] = {col.R2: max(r2.values()), col.VOLATILITY: max(volatility.values())}
     return pd.DataFrame.from_dict(rows, orient="index")
@@ -110,15 +114,8 @@ def largest(unhedged: pd.DataFrame, sources: pd.DataFrame, forwards: pd.DataFram
 
 def counted(solutions: dict[str, Solution], sources: pd.DataFrame) -> pd.DataFrame:
     """Monthly returns of each solution's series, counted in each investor currency."""
-    conversion = np.log(_growth(sources))
-    return pd.concat(
-        {
-            c: pd.DataFrame({name: np.expm1(s.series + conversion[c]) for name, s in solutions.items()})
-            for c in col.CURRENCIES
-        },
-        axis=1,
-        names=["investor", "series"],
-    )
+    local = pd.DataFrame({name: np.expm1(solution.series) for name, solution in solutions.items()})
+    return ret.unhedged_returns(local, sources, quoting=_BASE)
 
 
 @dataclass(frozen=True)
@@ -134,7 +131,8 @@ class _Forms:
 
 def _setup(sources: pd.DataFrame, forwards: pd.DataFrame) -> _Forms:
     """The quadratic forms of step 1."""
-    growth = {c: values.to_numpy() for c, values in _growth(sources).items()}
+    fx_growth = ret.monthly_growth(sources)[col.FX]
+    growth = {c: fx_growth[c].to_numpy() for c in col.CURRENCIES}
     months = len(forwards)
     demean = np.eye(months) - 1 / months
     hedges, variance, explained = {}, {}, {}
@@ -146,12 +144,6 @@ def _setup(sources: pd.DataFrame, forwards: pd.DataFrame) -> _Forms:
     return _Forms(growth=growth, hedges=hedges, variance=variance, explained=explained)
 
 
-def _growth(sources: pd.DataFrame) -> pd.DataFrame:
-    """Monthly growth of each investor currency's units per USD."""
-    fx = sources[col.FX][col.CURRENCIES]
-    return (fx / fx.shift(1)).iloc[1:]
-
-
 def _convex(forms: _Forms, index: pd.Index, zero_r2: bool, name: str) -> pd.Series:
     """The least volatile y, if ``zero_r2`` among those whose R^2 is zero in every currency. In u,
     the counted return is linear, its variance a convex quadratic and R^2 = 0 linear; requiring
@@ -160,7 +152,7 @@ def _convex(forms: _Forms, index: pd.Index, zero_r2: bool, name: str) -> pd.Seri
     months = len(index)
     u = cp.Variable(months)
     # Each currency's mean as a variable of its own keeps every deviation sparse in u; written as the
-    # mean of the growth factors it would couple all months in each norm and slow the solver ~100x.
+    # mean of the growth factors it would couple all months in each norm and make the solver far slower.
     means = cp.Variable(len(col.CURRENCIES))
     counted = {c: cp.multiply(forms.growth[c], u) for c in col.CURRENCIES}
     deviations = {c: counted[c] - means[i] for i, c in enumerate(col.CURRENCIES)}
@@ -168,15 +160,22 @@ def _convex(forms: _Forms, index: pd.Index, zero_r2: bool, name: str) -> pd.Seri
     constraints += [cp.sum(counted[c]) == months * means[i] for i, c in enumerate(col.CURRENCIES)]
     if zero_r2:
         constraints += [forms.hedges[c].T @ cp.multiply(forms.growth[c], u) == 0 for c in col.CURRENCIES]
-    problem = cp.Problem(cp.Minimize(cp.max(cp.hstack([cp.norm(deviations[c]) for c in col.CURRENCIES]))), constraints)
+    objective = cp.Minimize(cp.max(cp.hstack([cp.norm(deviations[c]) for c in col.CURRENCIES])))
+    # cvxpy types its comparison operators as returning bool; they return constraints.
+    problem = cp.Problem(objective, cast(list[cp.Constraint], constraints))
     problem.solve(solver=cp.CLARABEL)
     if problem.status != cp.OPTIMAL:
         raise RuntimeError(f"{name}: {problem.status}")
-    y = np.log(u.value)
+    y = np.log(cast(np.ndarray, u.value))  # set by an optimal solve
     return pd.Series(y - y.mean(), index=index, name=name)
 
 
 def _capped(forms: _Forms, max_volatility: float, start: np.ndarray) -> np.ndarray:
+    """The y with the lowest largest R^2 over investor currencies whose largest annualised volatility
+    is at most ``max_volatility``, found by SLSQP in log returns from ``start`` (the least volatile
+    series). The problem is not convex, and the alternatives fail here: a semidefinite relaxation
+    needs far more memory, the convex-concave procedure is correct but slow, and SLSQP in growth
+    factors diverges. So a local optimiser finds the series and the bound of step 3 certifies it."""
     months = len(start)
     variance_cap = max_volatility**2 * (months - 1) / 12
     # x holds y and, last, the bound tau on every R^2: R^2_c <= tau  <=>  u'(tau N_c - M_c)u >= 0.
@@ -195,7 +194,7 @@ def _capped(forms: _Forms, max_volatility: float, start: np.ndarray) -> np.ndarr
             "fun": lambda x, N=variance: variance_cap - _quadratic(N, x[:-1]),
             "jac": lambda x, N=variance: np.r_[-_quadratic_gradient(N, x[:-1]), 0.0],
         })
-    result = minimize(lambda x: x[-1], np.r_[start, _worst_r2(forms, start)], method="SLSQP",
+    result = minimize(lambda x: x[-1], np.r_[start, max(_measure(forms, start)[0].values())], method="SLSQP",
                       jac=lambda x: np.r_[np.zeros(months), 1.0], constraints=constraints,
                       options={"maxiter": 3000, "ftol": 1e-15})
     # SLSQP often stops at this tolerance with "Positive directional derivative for linesearch" at a
@@ -221,7 +220,7 @@ def _capped_r2_bound(forms: _Forms, y: np.ndarray, max_volatility: float) -> flo
     """The R^2 lower bound of step 3 for a capped series, against the cap it actually meets: the
     given cap, or its own largest volatility where rounding puts it a hair above."""
     r2, volatility = _measure(forms, y)
-    met = max(max_volatility, max(volatility.values()))
+    met = max(max_volatility, *volatility.values())
     return _r2_lower_bound(forms, np.exp(y - y.mean()), max(r2.values()), met)
 
 
@@ -270,7 +269,7 @@ def _fit(
         conditions = []
     else:
         basis = np.eye(months)
-        conditions = [2 * (m - tau * n) @ u for m, n in zip(M, N)]
+        conditions = [2 * (m - tau * n) @ u for m, n in zip(M, N, strict=True)]
     if np.any(u <= 0):
         return None
     # The last equation, sum(lam) = 1, keeps the fit away from the zero solution.
@@ -294,7 +293,11 @@ def _bound(
     positive, phi(v) >= phi(u) - |grad phi(u)|^2 / (4 l) for the anchor u (step 2)."""
     N = [forms.variance[c] for c in col.CURRENCIES]
     M = [forms.explained[c] for c in col.CURRENCIES]
-    A = sum(l * n for l, n in zip(lam, N)) + sum(m_ * (m - tau * n) for m_, m, n in zip(mu, M, N))
+    # mu is empty without an R^2 condition, so the second sum may add nothing.
+    zero = np.zeros_like(N[0])
+    A = sum((weight * n for weight, n in zip(lam, N, strict=True)), zero) + sum(
+        (m_ * (m - tau * n) for m_, m, n in zip(mu, M, N, strict=False)), zero
+    )
     A = (A + A.T) / 2
     eigenvalues = np.linalg.eigvalsh(basis.T @ A @ basis)
     # A computed eigenvalue may exceed the exact one by about n * eps * |A| (the usual estimate, not
@@ -311,18 +314,17 @@ def _bound(
 
 
 def _quadratic(form: np.ndarray, y: np.ndarray) -> float:
+    """u' form u at the growth factors u = e^y."""
     u = np.exp(y)
-    return u @ form @ u
+    return float(u @ form @ u)
 
 
 def _quadratic_gradient(form: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Gradient of ``_quadratic`` with respect to y."""
     u = np.exp(y)
     return 2 * (form @ u) * u
 
 
 def _volatility(forms: _Forms, currency: str, y: np.ndarray) -> float:
+    """Annualised volatility of the series counted in ``currency`` (step 1)."""
     return math.sqrt(_quadratic(forms.variance[currency], y) / (len(y) - 1) * 12)
-
-
-def _worst_r2(forms: _Forms, y: np.ndarray) -> float:
-    return max(_quadratic(forms.explained[c], y) / _quadratic(forms.variance[c], y) for c in col.CURRENCIES)

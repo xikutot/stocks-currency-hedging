@@ -1,4 +1,4 @@
-market,investor,USD,EUR,JPY,GBP,CAD,CHF,R²
+holding,investor,USD,EUR,JPY,GBP,CAD,CHF,R²
 US,USD,0.0,0.0,0.0,0.0,0.0,0.0,
 US,EUR,-1.0,1.0,0.0,0.0,0.0,0.0,
 US,JPY,-1.0,0.0,1.0,0.0,0.0,0.0,
