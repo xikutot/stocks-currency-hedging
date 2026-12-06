@@ -1,0 +1,5 @@
+set,denomination hedge,fitted denomination hedge,risk-minimising hedge,difference,adds variance
+Stocks,0.03,0.1,0.29,0.18,0.28
+Bonds,0.7,0.69,0.68,-0.03,0.0
+Shifted stocks,0.28,0.27,0.18,-0.1,0.0
+Commodities,0.01,0.0,-0.06,-0.09,0.28

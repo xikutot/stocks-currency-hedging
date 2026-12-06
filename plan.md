@@ -92,10 +92,15 @@ Principles for every step:
 - Home rows (holding quoted in the investor's currency, 6 per set): the denomination hedge holds nothing, so they sit at exactly 0 by rule; drawn hollow in Figure 8 and named in both captions. Kept in Table 9, since the rule claims home holdings need no hedge and home stocks refute it (risk-minimising hedge removes 0.24–0.41 at build time); without them the stocks' denomination median is 0.12 instead of 0.01, the difference medians move by at most 0.01.
 - Reading: bonds and shifted stocks on the diagonal (fitting by itself gains almost nothing); stocks well above, with the denomination hedge often adding variance; commodities just above; within the sample, the quoting currency is the right hedge for bonds but not for stock indices. Out of sample is step 7.
 
-### 7. Walk-forward test
+### 7. Out of sample — done
 
-- Out of sample, rules estimated on a rolling 60-month window up to t-1 and applied in t, compared by realised volatility per investor × market and for the equal-weight portfolio: no hedge; denomination at 100%; denomination at 50%; denomination currency at its estimated ratio (right currency, right amount); all currencies at estimated positions.
-- Optional variant: denomination plus the shared pattern, to test whether the all-currency edge comes from the pattern all indices share.
+- What it adds: section 6 fits one hedge on the whole sample. Overfitting is already measured there by the shifted stocks; what only a walk-forward test answers is whether exposures are stable enough to decide the hedge from past data.
+- `expo.out_of_sample(UNHEDGED_SETS, FORWARD_RETURNS, window=60)`: over the 224 months after the first 60 (2007-05 to 2025-12), variance removed by the denomination hedge (no estimate), the fitted denomination hedge (only the forward against the quoting currency, size estimated; separates which currency from how much) and the risk-minimising hedge, both refitted each month on the 60 months before (`expo.walk_forward_hedges`, `expo.walk_forward_returns`). Window fixed in advance, not tuned. Same layout and summary as section 6 (`comparison_summary` now takes the median of every column); Figure 9 reuses Figure 8's function.
+- Checks: no look-ahead (perturbing returns from month t on leaves month t's positions unchanged, changes t+1's); denomination numbers equal the direct computation; fitted bond positions near -1.
+- Speed: the fits work on plain arrays (`_arrays`, `_risk_minimising_legs`, `_quoting_currency_legs`), shared by `optimal_hedges`, whose results match the previous version to 1e-15; out_of_sample 69 s -> 2.2 s; notebook ~92 s.
+- At build time (Table 10, medians): stocks 0.03 / 0.10 / 0.29, difference +0.18; bonds 0.70 / 0.69 / 0.68, -0.03; shifted 0.28 / 0.27 / 0.18, -0.10 (the cost of estimating); commodities 0.01 / 0.00 / -0.06, -0.09.
+- Reading: bonds slightly below the diagonal; shifted stocks below (cost of estimating); stocks above although bearing that cost; the fitted denomination hedge closes only part of the gap; commodities below. Decided from past data only, the quoting currency is right for bonds but not for stock indices.
+- Cut (purpose test): denomination at 50% (sizing, not currency choice), equal-weight portfolio (a different question, averages away per-index differences), the shared-pattern variant, max-Sharpe and Sharpe reporting (zero expected forward return is posited, so min-variance is max-Sharpe).
 
 ### 8. Conclusion and caveats
 
