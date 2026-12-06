@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import io
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote
 
 import pandas as pd
-from IPython.display import display
+from IPython.display import Markdown, display
 from matplotlib.figure import Figure
 from pandas.io.formats.style import Styler
 from PIL import Image
@@ -15,7 +16,7 @@ from hedging import paths
 
 _GROUP_RULE = [{
     "selector": "tbody tr:has(th[rowspan]):not(:first-child) > *",
-    "props": "border-top: 5px solid #888;",
+    "props": "border-top: 4px solid #888;",
 }]
 
 
@@ -73,6 +74,16 @@ def _uses_index(data: pd.DataFrame | pd.Series) -> bool:
     return not isinstance(data.index, pd.RangeIndex)
 
 
+def _without_negative_zero(data: pd.DataFrame | pd.Series) -> pd.DataFrame | pd.Series:
+    """``data`` with -0.0, which rounding leaves from tiny negative numbers, turned into 0.0."""
+    if isinstance(data, pd.Series):
+        return data + 0.0 if pd.api.types.is_numeric_dtype(data) else data
+    numeric = data.select_dtypes("number").columns
+    cleaned = data.copy()
+    cleaned[numeric] = cleaned[numeric] + 0.0
+    return cleaned
+
+
 def table(
     data: pd.DataFrame | pd.Series,
     *,
@@ -82,6 +93,7 @@ def table(
 ) -> None:
     """Display ``data``, or save it as ``save`` and display the reloaded CSV,
     through ``style`` if one is given, with a rule between groups of a multi-level index."""
+    data = _without_negative_zero(data)
     if save is None:
         shown = data
     else:
@@ -93,17 +105,41 @@ def table(
         shown = pd.read_csv(path, index_col=list(range(data.index.nlevels)) if keep_index else None)
 
     with pd.option_context("display.max_colwidth", None):
-        display(shown if style is None else style(shown).set_table_styles(_GROUP_RULE, overwrite=False))
+        if style is None:
+            display(shown)
+        else:
+            styled = style(shown).set_table_styles(_GROUP_RULE, overwrite=False)
+            # The Styler's default id is random and its plain-text form names a memory address, both of
+            # which would change the kept output on every run; an id from the table's content and the
+            # table as plain text stay the same as long as the table does.
+            styled = styled.set_uuid(hashlib.sha256(shown.to_csv().encode()).hexdigest()[:8])
+            display({"text/html": styled.to_html(), "text/plain": shown.to_string(na_rep="N/A")}, raw=True)
 
 
-def diverging(data: pd.DataFrame) -> Styler:
-    """Colour the numbers from red (negative) through white (zero) to blue (positive),
-    on a scale symmetric around zero."""
-    numbers = data.select_dtypes("number")
-    limit = numbers.abs().max().max()
-    return data.style.background_gradient(
-        cmap="RdBu", vmin=-limit, vmax=limit, subset=list(numbers.columns)
-    ).format(precision=2)
+def diverging(columns: list[str]) -> Callable[[pd.DataFrame], Styler]:
+    """Style that colours ``columns`` from red (negative) through white (zero) to blue (positive),
+    on one scale symmetric around zero, shows every number with two decimals and empty cells as N/A."""
+
+    def style(data: pd.DataFrame) -> Styler:
+        limit = data[columns].abs().max().max()
+        gradient = data.style.background_gradient(cmap="RdBu", vmin=-limit, vmax=limit, subset=columns)
+        return gradient.format(precision=2, na_rep="N/A")
+
+    return style
+
+
+def text(name: str) -> None:
+    """Display the Markdown file ``name`` from the texts folder."""
+    display(Markdown(_artifact_path(name, paths.TEXTS_DIR).read_text(encoding="utf-8")))
+
+
+def decimals(places: int) -> Callable[[pd.DataFrame], Styler]:
+    """Style that shows every number with ``places`` decimals and empty cells as N/A."""
+
+    def style(data: pd.DataFrame) -> Styler:
+        return data.style.format(precision=places, na_rep="N/A")
+
+    return style
 
 
 def linked(url: Callable[[str], str]) -> Callable[[pd.DataFrame], Styler]:
@@ -133,6 +169,6 @@ def figure(fig: Figure, *, save: str | None = None) -> None:
 
     path = _artifact_path(save, paths.FIGURES_DIR)
     buffer = io.BytesIO()
-    fig.savefig(buffer, format="png", dpi=160, bbox_inches="tight")
+    fig.savefig(buffer, format="png", dpi=160)
     _write_if_changed(path, buffer.getvalue(), _same_pixels)
     print(_markdown_link(path))

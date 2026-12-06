@@ -1,15 +1,28 @@
 import math
 
+import numpy as np
 import pandas as pd
 
 from hedging import columns as col
 
 
-def unhedged_returns(sources: pd.DataFrame) -> pd.DataFrame:
-    """Monthly return of each market's stock index counted in each investor currency."""
+def local_returns(sources: pd.DataFrame, asset: str) -> pd.DataFrame:
+    """Monthly return of each market's ``asset`` index (col.STOCKS or col.BONDS) in the market's
+    own currency."""
     growth = _growth(sources)
+    return pd.DataFrame({
+        market: growth[asset][market] * growth[col.FX][currency] - 1
+        for market, currency in col.DENOMINATION.items()
+    })
+
+
+def unhedged_returns(local: pd.DataFrame, sources: pd.DataFrame) -> pd.DataFrame:
+    """Each market's ``local`` return counted in each investor currency, converted at the
+    same month's exchange rates."""
+    fx = _growth(sources)[col.FX]
+    quoting = fx[list(col.DENOMINATION.values())].set_axis(col.MARKETS, axis=1)
     return pd.concat(
-        {investor: growth["stocks"].mul(growth["fx"][investor], axis=0) - 1 for investor in col.CURRENCIES},
+        {investor: (1 + local).mul(fx[investor], axis=0).div(quoting) - 1 for investor in col.CURRENCIES},
         axis=1,
         names=["investor", "market"],
     )
@@ -19,7 +32,7 @@ def forward_returns(sources: pd.DataFrame) -> pd.DataFrame:
     """Monthly P&L per unit of notional of a one-month forward, long the investor
     currency and short another, priced by covered interest parity."""
     growth = _growth(sources)
-    cash, fx = growth["cash"], growth["fx"]
+    cash, fx = growth[col.CASH], growth[col.FX]
     return pd.concat(
         {
             investor: pd.DataFrame({
@@ -33,12 +46,6 @@ def forward_returns(sources: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def denomination_hedged_returns(unhedged: pd.DataFrame, forwards: pd.DataFrame) -> pd.DataFrame:
-    """Unhedged returns plus the forward that shorts each market's denomination currency."""
-    shorts = [(investor, col.DENOMINATION[market]) for investor, market in unhedged.columns]
-    return unhedged + forwards[shorts].set_axis(unhedged.columns, axis=1)
-
-
 def forward_mean_returns(forwards: pd.DataFrame) -> pd.DataFrame:
     """Annualised mean return of each forward, long one currency and short a later one in
     CURRENCIES, with its standard error (annualised volatility over the square root of years)."""
@@ -50,6 +57,17 @@ def forward_mean_returns(forwards: pd.DataFrame) -> pd.DataFrame:
             mean, error = f.mean() * 12 * 100, f.std() * math.sqrt(12) / math.sqrt(years) * 100
             rows[f"{long}/{short}"] = {"mean %/yr": mean, "standard error %/yr": error, "t": mean / error}
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def annualised_volatility(returns: pd.DataFrame) -> pd.Series:
+    """Annualised standard deviation of each column's monthly returns."""
+    return returns.std() * math.sqrt(12)
+
+
+def circularly_shifted(returns: pd.DataFrame, months: int) -> pd.DataFrame:
+    """``returns`` with every row moved ``months`` rows later, the last rows wrapping round
+    to the start; each column keeps its values, only their dates change."""
+    return pd.DataFrame(np.roll(returns.to_numpy(), months, axis=0), index=returns.index, columns=returns.columns)
 
 
 def _growth(sources: pd.DataFrame) -> pd.DataFrame:
