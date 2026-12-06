@@ -11,6 +11,7 @@ ROOT_DIR: Path = Path(__file__).resolve().parents[2]
 
 DATA_DIR: Path = d(ROOT_DIR / "data")
 RAW_DATA_DIR: Path = d(DATA_DIR / "raw")
+PROCESSED_DATA_DIR: Path = d(DATA_DIR / "processed")
 
 NOTEBOOKS: Path = d(ROOT_DIR / "notebooks")
 FIGURES_DIR: Path = d(NOTEBOOKS / "figures")

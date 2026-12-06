@@ -1,7 +1,7 @@
 [project]
 name = "hedging"
 version = "0.1.0"
-description = "Does the quoting currency of a stock index tell you how to hedge it?"
+description = "Should the quoting currency decide how a stock index is hedged?"
 readme = "README.md"
 authors = [
     { name = "Sylvester Homberger", email = "78343592+xikutot@users.noreply.github.com" }
@@ -19,6 +19,10 @@ dependencies = [
     "scipy>=1.18.1",
 ]
 
+[project.scripts]
+run-notebook = "hedging.commands:run_notebook"
+check-types = "hedging.commands:check_types"
+
 [build-system]
 requires = ["uv_build>=0.13.12,<0.14.0"]
 build-backend = "uv_build"
@@ -26,5 +30,19 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "ipykernel>=7.4.0",
+    "nbclient>=0.11.0",
+    "nbqa>=1.10.0",
     "nbstripout>=0.9.2",
+    "pandas-stubs==3.0.5.260730",
+    "pyright==1.1.414",
 ]
+
+[tool.ruff]
+line-length = 120
+
+[tool.pyright]
+# The checker and settings that reproduce the editor's (Pylance's) diagnostics; keep the pyright and
+# pandas-stubs pins in the dev group at the versions Pylance bundles.
+include = ["src"]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"

@@ -1,4 +1,4 @@
-series,investor,USD,EUR,JPY,GBP,CAD,CHF,R²
+holding,investor,USD,EUR,JPY,GBP,CAD,CHF,R²
 capped,USD,0.89,0.01,-0.31,-0.2,-0.23,-0.15,0.15
 capped,EUR,-0.05,0.94,-0.29,-0.17,-0.26,-0.17,0.15
 capped,JPY,-0.09,-0.01,0.61,-0.15,-0.21,-0.15,0.15

@@ -1,4 +1,4 @@
-market,investor,USD,EUR,JPY,GBP,CAD,CHF,R²
+holding,investor,USD,EUR,JPY,GBP,CAD,CHF,R²
 US,USD,0.85,-0.07,0.27,-0.25,-0.83,0.03,0.35
 US,EUR,-0.14,0.95,0.27,-0.25,-0.83,0.0,0.31
 US,JPY,-0.13,-0.07,1.26,-0.26,-0.84,0.04,0.55
