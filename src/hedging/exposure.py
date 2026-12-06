@@ -130,12 +130,13 @@ def comparison_summary(comparison: pd.DataFrame) -> pd.DataFrame:
     """Per set (first index level of ``comparison``): the median share of variance removed by each
     hedge, the median by which the risk-minimising hedge removes more than the denomination hedge
     ("difference"), and the share of holdings and investors for whom the denomination hedge adds
-    variance ("adds variance")."""
+    variance ("denomination adds variance")."""
     by_set = comparison.groupby(level=0, sort=False)
     gap = comparison[col.RISK_MINIMISING_HEDGE] - comparison[col.DENOMINATION_HEDGE]
     summary = by_set.median()
     summary["difference"] = gap.groupby(level=0, sort=False).median()
-    summary["adds variance"] = comparison[col.DENOMINATION_HEDGE].lt(0).groupby(level=0, sort=False).mean()
+    adds = comparison[col.DENOMINATION_HEDGE].lt(0)
+    summary["denomination adds variance"] = adds.groupby(level=0, sort=False).mean()
     return summary
 
 

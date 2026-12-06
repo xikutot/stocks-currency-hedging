@@ -1,4 +1,4 @@
-set,denomination hedge,risk-minimising hedge,difference,adds variance
+set,denomination hedge,risk-minimising hedge,difference,denomination adds variance
 Stocks,0.01,0.33,0.24,0.33
 Bonds,0.71,0.74,0.01,0.0
 Shifted stocks,0.29,0.3,0.01,0.0
