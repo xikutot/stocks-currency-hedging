@@ -30,13 +30,13 @@ def optimal_hedges(unhedged: pd.DataFrame, forwards: pd.DataFrame) -> pd.DataFra
     )
 
 
-def denomination_hedges() -> pd.DataFrame:
-    """Each investor's denomination hedge per market, one row per (market, investor) and one column
-    per currency: sell the market's quoting currency and buy the investor's own, one unit each per
-    unit of the holding; nothing where the two coincide. Column R² is empty, because the hedge is
-    set by rule, not fitted to returns."""
+def denomination_hedges(markets: list[str]) -> pd.DataFrame:
+    """Each investor's denomination hedge per market in ``markets``, one row per (market, investor) and
+    one column per currency: sell the market's quoting currency and buy the investor's own, one unit
+    each per unit of the holding; nothing where the two coincide. Column R² is empty, because the
+    hedge is set by rule, not fitted to returns."""
     rows = {}
-    for market in col.MARKETS:
+    for market in markets:
         for investor in col.CURRENCIES:
             legs = pd.Series(0.0, index=col.CURRENCIES)
             legs[col.DENOMINATION[market]] -= 1.0
@@ -58,3 +58,43 @@ def hedge_returns(hedges: pd.DataFrame, forwards: pd.DataFrame) -> pd.DataFrame:
         for name in hedges.index.unique(0)
     }
     return pd.DataFrame(returns).rename_axis(columns=["investor", holding])
+
+
+def variance_removed(unhedged: pd.DataFrame, hedge: pd.DataFrame) -> pd.Series:
+    """Share of the variance of each column's monthly return that adding the monthly return of
+    ``hedge`` removes; negative where the hedge adds variance."""
+    return 1 - (unhedged + hedge).var() / unhedged.var()
+
+
+def denomination_against_risk_minimising(sets: dict[str, pd.DataFrame], forwards: pd.DataFrame) -> pd.DataFrame:
+    """Share of the variance removed by the denomination hedge and by the risk-minimising hedge for
+    each holding of each set of unhedged returns (investor as first column level), one row per (set,
+    holding, investor) in the order given. The risk-minimising share is its R², measured on the
+    sample it was fitted to."""
+    tables = {}
+    for name, unhedged in sets.items():
+        holdings = list(unhedged.columns.unique(1))
+        hedges = {
+            col.DENOMINATION_HEDGE: denomination_hedges(holdings),
+            col.RISK_MINIMISING_HEDGE: optimal_hedges(unhedged, forwards),
+        }
+        removed = pd.DataFrame({
+            label: variance_removed(unhedged, hedge_returns(hedge, forwards)) for label, hedge in hedges.items()
+        })
+        rows = pd.MultiIndex.from_product([holdings, col.CURRENCIES], names=[unhedged.columns.names[1], "investor"])
+        tables[name] = removed.swaplevel().reindex(rows)
+    return pd.concat(tables, names=["set"])
+
+
+def comparison_summary(comparison: pd.DataFrame) -> pd.DataFrame:
+    """Per set (first index level of ``comparison``): the median share of variance removed by each
+    hedge, the median by which the risk-minimising hedge removes more ("difference"), and the share of
+    holdings and investors for whom the denomination hedge adds variance ("adds variance")."""
+    by_set = comparison.groupby(level=0, sort=False)
+    gap = comparison[col.RISK_MINIMISING_HEDGE] - comparison[col.DENOMINATION_HEDGE]
+    return pd.DataFrame({
+        col.DENOMINATION_HEDGE: by_set[col.DENOMINATION_HEDGE].median(),
+        col.RISK_MINIMISING_HEDGE: by_set[col.RISK_MINIMISING_HEDGE].median(),
+        "difference": gap.groupby(level=0, sort=False).median(),
+        "adds variance": comparison[col.DENOMINATION_HEDGE].lt(0).groupby(level=0, sort=False).mean(),
+    })
